@@ -2,7 +2,9 @@
 import os
 import time
 import hmac
-import sqlite3
+import psycopg
+from psycopg.rows import dict_row
+
 from flask import Flask, request, jsonify, render_template_string
 
 app = Flask(__name__)
@@ -11,27 +13,29 @@ app = Flask(__name__)
 MOBILE_TOKEN = os.environ.get("MOBILE_TOKEN", "change-mobile-token")
 DEVICE_TOKEN = os.environ.get("DEVICE_TOKEN", "change-device-token")
 
-DB_PATH = os.environ.get("DB_PATH", "chat.db")
+DATABASE_URL = os.environ["DATABASE_URL"]
 
 
 # ---------------- DATABASE ----------------
 
 def db():
-    conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return psycopg.connect(
+        DATABASE_URL,
+        row_factory=dict_row
+    )
 
 
 def init_db():
     with db() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id BIGSERIAL PRIMARY KEY,
                 role TEXT NOT NULL,
                 message TEXT NOT NULL,
-                timestamp REAL NOT NULL
+                timestamp DOUBLE PRECISION NOT NULL
             )
         """)
+    print("PostgreSQL database connected successfully!")
 
 
 init_db()
