@@ -1,0 +1,118 @@
+
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
+
+const char* WIFI_NAME = "YOUR_WIFI";
+const char* WIFI_PASSWORD = "YOUR_PASSWORD";
+
+const char* SERVER = "https://YOUR-APP.onrender.com";
+
+const char* DEVICE_TOKEN = "YOUR_DEVICE_TOKEN";
+
+int lastID = 0;
+
+void setup() {
+  Serial.begin(115200);
+
+  WiFi.begin(WIFI_NAME, WIFI_PASSWORD);
+
+  Serial.print("Connecting");
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWiFi Connected!");
+
+  sendMessage("ESP32-C3 is online!");
+}
+
+void sendMessage(String message) {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  HTTPClient http;
+
+  http.begin(String(SERVER) + "/api/send");
+
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("Authorization",
+                 String("Bearer ") + DEVICE_TOKEN);
+
+  JsonDocument doc;
+  doc["message"] = message;
+
+  String body;
+  serializeJson(doc, body);
+
+  int code = http.POST(body);
+
+  Serial.print("Send status: ");
+  Serial.println(code);
+
+  http.end();
+}
+
+void receiveMessages() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  HTTPClient http;
+
+  String url = String(SERVER) +
+               "/api/messages?after=" + String(lastID);
+
+  http.begin(url);
+
+  http.addHeader("Authorization",
+                 String("Bearer ") + DEVICE_TOKEN);
+
+  int code = http.GET();
+
+  if (code == 200) {
+    String response = http.getString();
+
+    JsonDocument doc;
+
+    DeserializationError error = deserializeJson(doc, response);
+
+    if (!error) {
+      JsonArray messages = doc["messages"];
+
+      for (JsonObject msg : messages) {
+        int id = msg["id"];
+        String sender = msg["role"].as<String>();
+        String message = msg["message"].as<String>();
+
+        Serial.print(sender);
+        Serial.print(": ");
+        Serial.println(message);
+
+        lastID = max(lastID, id);
+
+        // Add your device control logic here.
+        if (message == "LED ON") {
+          Serial.println("Turn LED ON");
+        }
+
+        if (message == "LED OFF") {
+          Serial.println("Turn LED OFF");
+        }
+      }
+    }
+  } else {
+    Serial.print("Receive error: ");
+    Serial.println(code);
+  }
+
+  http.end();
+}
+
+unsigned long previousMillis = 0;
+
+void loop() {
+  if (millis() - previousMillis >= 3000) {
+    previousMillis = millis();
+    receiveMessages();
+  }
+}
